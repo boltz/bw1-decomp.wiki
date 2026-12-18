@@ -6,9 +6,9 @@ This is a proposal for the [boltz fork](https://github.com/boltz/bw1-decomp). Wo
 
 ## Where to start
 
-1. **Code and data projections** — Give contributors and AI tools a map of callers, shared state, object lifetimes and test gaps.
-2. **Testing the legacy game** — Capture expected behavior before changing the source. Reuse the same cases for C++ and Rust.
-3. **Porting to safe Rust** — Decide where modern C++ helps, redesign ownership and enforce the safety policy.
+1. **[Code and data projections](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections)** — Give contributors and AI tools a map of callers, shared state, object lifetimes and test gaps.
+2. **[Unit testing the legacy C++ game](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game)** — Capture expected behavior before changing the source. Reuse the same cases for C++ and Rust.
+3. **[Converting C++ to safe Rust](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust)** — Decide where modern C++ helps, redesign ownership and enforce the safety policy.
 
 ## First milestones
 
