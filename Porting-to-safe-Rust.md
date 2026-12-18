@@ -1,21 +1,31 @@
-[Home](https://github.com/boltz/bw1-decomp/wiki/Home) · [Code and data projections](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections) · [Unit testing the legacy game](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game)
+[Home](https://github.com/boltz/bw1-decomp/wiki/Home) · [How to map the code](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections) · [How to test the game](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game)
 
-**TL;DR — Translate the finished C++ a subsystem at a time.** Keep the familiar algorithms and game rules. Redesign how objects own and borrow data. Forbid `unsafe` in every Rust crate we write, including tools and tests.
+**TL;DR — Move one part of the finished C++ game at a time to Rust. Keep the rules that make the game play the same way. Set Rust to reject `unsafe` in all the code we write, including tools and tests.**
 
-## Should we modernize C++ or use C# first?
+Two villagers live in the same town. Both need to find the town’s food store. If one villager dies, the town still needs its store. Before we translate the code, we need to know who looks after each record and when the game can remove it.
 
-| Route | Recommendation |
-| --- | --- |
-| C++ directly to safe Rust | Default for small algorithms, readers and self-contained systems. Establish [shared tests](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game) first. |
-| Selective modern C++ cleanup, then Rust | Useful for tangled ownership or hidden dependencies. Make one change in a separate working copy, test it against the original, then translate it. Keep this step only if it simplifies the Rust design or enables a needed playable hybrid. |
-| Full modern C++ rewrite first | Worth considering if maintaining a modern C++ edition is a goal in its own right. Otherwise it creates a second large port to maintain and verify. |
-| C# first | Skip this step. [.NET garbage collection](https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/fundamentals) can manage a connected object graph while leaving the Rust ownership decisions unresolved. |
+Rust calls this **ownership**. The owner of a record is responsible for freeing its memory. Another part of the game can **borrow** the record, which means using it for a while without taking over that job.
 
-Keep the original C++ project independently buildable. Make the port a separate Cargo workspace. Start with one library for game rules and a test runner. Split out file formats, simulation and platform services as their interfaces become clear.
+The `unsafe` keyword allows certain operations whose safety Rust can’t check on its own. We’ll use ownership and borrowing to handle the town and its villagers without those operations.
 
-## A small translation with a test
+## Should we change the C++ first?
 
-The first lines of [`GGame::StartTurn`](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Game.cpp#L2054-L2061) update two [unsigned 32-bit counters](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Data.h#L15-L23). Put that operation on the data it changes. The caller supplies the pause state.
+Start by [testing the C++ game](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game). Keep a copy we can still build and run on its own. A **port** moves the game to another language, in this case Rust. We can choose a route for each part.
+
+- **Go straight to Rust** when we can explain what goes in, what comes out and what changes. A turn counter or a tool that reads a game file makes a good first project.
+- **Clean up a small part of C++ first** if it’s hard to tell who can change or delete a record. For example, pass a town directly to the code that needs it. That makes it easier to see who can change the town. Try this in a separate copy. Keep the change if it makes the Rust version easier to write or helps us run both languages together. Compare it with the original first.
+- **Rewrite all the C++ in modern C++** only if we want to keep a modern C++ edition. We’d have two large rewrites to test and maintain.
+- **Skip C# as an intermediate step.** C# usually runs on .NET, which uses [garbage collection](https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/fundamentals) to reclaim memory when a program can no longer reach a record. That still leaves us with the question of who should own the town in Rust.
+
+Use **Cargo**, the tool that builds and tests Rust programs. Start the port in a separate **workspace**, a group of related projects that Cargo manages together. Put the game rules in a library so several programs can use the same code. Start with one small program that runs the tests. We can split off code for files, the game world and Windows as we learn what each needs from the others.
+
+## Try one small change first
+
+A function is a named piece of code that does a job. In C++, one job of [`GGame::StartTurn`](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Game.cpp#L2054-L2061) is to update two counters. `RealGameTurn` counts every turn, even during a pause. `GameTurn` counts only turns when the game isn’t paused. We can test this rule with just two numbers and the pause button.
+
+In the Rust example, `struct GameData` groups the counters into one record. Their names follow Rust’s style, with an underscore between words. Each counter is a `u32`, a [whole number from 0 to 4,294,967,295](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Data.h#L15-L23). Inside `impl GameData`, the line that starts with `fn` gives the record a function called `advance_turn`. Its job is to update the counts.
+
+Here, `&mut self` lets the function borrow the record and change it. As it builds the program, Rust checks for conflicting uses of that record during the borrow. The pause setting is a `bool`, a yes or no value. When it’s `true`, we’re paused. The line `if !paused` reads “if the game isn’t paused.”
 
 ```rust
 #![forbid(unsafe_code)]
@@ -53,58 +63,84 @@ fn unsigned_counters_wrap() {
 }
 ```
 
-[Explicit wrapping](https://doc.rust-lang.org/std/primitive.u32.html#method.wrapping_add) preserves unsigned overflow in both build modes. This example covers just the counters. The rest of `StartTurn` still needs its own coverage. The [shared fixture](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game) shows how to carry this test across languages.
+Each `#[test]` marks a check that Cargo can run. In the first test, `let mut` creates a record we can change, starting at 8 and 5. Each `assert_eq!` checks that the two actual numbers equal the pair we expect. Pausing gives us **9 and 5**. Resuming gives us **10 and 6**. The [same example in a test file](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game) shows how both languages can use those numbers.
 
-## Translate ownership before pointer syntax
+The second test starts both counters at their largest value, `u32::MAX`. Adding one should take a counter back to zero. Rust’s [`wrapping_add`](https://doc.rust-lang.org/std/primitive.u32.html#method.wrapping_add) does this on purpose, both while we develop the game and when we build it for players. We still need tests for the rest of the turn.
 
-| Legacy pattern | Useful C++ preparation | Safe Rust design |
-| --- | --- | --- |
-| Manual allocation and deletion | Establish the owner. Use values or a unique owner and automatic cleanup where appropriate. | Values, `Box<T>` for an individually owned allocation, `Vec<T>` for a sequence and `Drop` for resource cleanup |
-| Pointer plus length | Make bounds explicit with a view such as `std::span` in a modern build. | `&[T]` or `&mut [T]`, checked indexing and iterators |
-| Long-lived cross-references | Separate identity from location and storage. | Typed IDs that detect stale references, with `Option` for absence |
-| Shared globals | Pass the smallest required state explicitly. | `&T` for reads and `&mut T` for changes |
-| Inheritance and virtual calls | Identify which data and behaviors actually vary. | Structs and composition, enums for closed choices, traits or function tables for shared interfaces |
-| Serialized classes and status fields | Document widths, ordering, sentinels and error cases. | Explicit field decoders, validated integers and `Result` for fallible operations |
+## Who owns the town?
 
-### Towns, villagers and object lifetime
+In C++, a **pointer** holds a memory address. A villager may use one to find a town. Having the address tells us where to look. We still need to find out which part of the game creates the town and which part removes it.
 
-Let the world own the towns and villagers. A villager holds a `TownId`. A town stores an ordered list of `VillagerId` values. A [generational store](https://docs.rs/slotmap/latest/slotmap/) can reject a stale ID after a slot is reused. Keep game order separately from storage order. [Hash-map iteration](https://doc.rust-lang.org/std/collections/struct.HashMap.html#method.iter) has arbitrary order.
+The game treats each town or villager as an **object**, a record with actions it can perform. In Rust, one option is to let the world own these objects. Give each town an ID, a label that singles it out. Each villager can keep a `TownId`. Each town can keep a list of `VillagerId` values. Separate types let Rust catch a town ID used by mistake where a villager ID belongs.
 
-[GameThing deletion](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/GameThing.cpp#L82-L152) distinguishes an unavailable object from one that has been destroyed. Preserve when an object stops taking actions and when other objects stop finding it. If a villager changes a town, read the needed fields, release the short borrow and apply the change at the original point in the turn. Deferring all writes until the end of a turn can change the next villager’s decision.
+Suppose we remove villager 12 and reuse that space for a new villager. If we only kept the number 12, an old task could go to the wrong person. A [store such as `slotmap`](https://docs.rs/slotmap/latest/slotmap/) adds a version number to the ID. When the space gets reused, the version changes. Looking up the old ID can now return “missing.” Rust uses `Option` when the answer can be either a value or nothing.
 
-The [villager state table](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/VillagerStates.h#L15-L30) already separates entry, exit, updates, animation, loading and saving. Keep the state IDs and callback order. Ordinary Rust functions can take the villager and the relevant world services explicitly.
+### Keep the order of events
 
-### Keep saved games compatible
+- List villagers in the order they should act. A [hash map](https://doc.rust-lang.org/std/collections/struct.HashMap.html#method.iter) lets us find a record using a key such as an ID. Going through the entire map can give us the records in any order.
+- If the first villager delivers food, update the store at the same point in the turn as C++. The second villager may check the food supply right away. Read the first villager’s load, end that borrow and then change the store.
+- [The C++ code for removing an object](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/GameThing.cpp#L82-L152) can mark it as unavailable before it frees the memory. Check when a villager stops acting and when other villagers stop finding it. Keep both steps.
+- A villager’s current task is its **state**. The [state table](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/VillagerStates.h#L15-L30) lists which functions the game calls when a task starts, changes, ends, plays an animation, loads or saves. Keep the task numbers and the order of these calls.
 
-Decode each field in the original order and width. Preserve the meaning of [`bool32_t`](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/include/re_common.h#L8-L13) and flags. Validate values before constructing [Rust enums](https://doc.rust-lang.org/reference/type-layout.html#reprc-field-less-enums). Map [save-file indices](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/GameOSFile.cpp#L1434-L1540) to runtime IDs. [Register a new object before loading its children and resolve links afterwards](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/GameOSFile.cpp#L1394-L1432). Never write a native pointer, a Rust struct dump or an internal storage key into a legacy save.
+### How much access does a job need?
 
-## Enforce the safety policy
+Give each function only what it needs. If `T` stands for a type of data such as a town, a function can read a town through `&T`. To change it, ask for an exclusive borrow with `&mut T`, as we did for the counters.
 
-At the workspace root, put this in `Cargo.toml`.
+Keep a value right in its owner when that’s easy. If the owner needs to keep one record in a separate piece of memory, `Box<T>` looks after it. For a list that grows, such as the people in a town, use `Vec<T>`. Rust frees that memory when it’s no longer needed. If cleanup takes an extra step, such as stopping a sound, put that step in `Drop`. Rust runs it when it removes the value.
+
+A C++ function might get the address of the first villager in a list and a separate count. Modern C++ can pass them together with `std::span`. In Rust, a **slice** is a borrowed view of all or part of a list. Pass `&[T]` to read it or `&mut [T]` to change entries. Loop over the entries or check that a position exists before using it.
+
+When objects share features, give each record the pieces it needs. For a fixed set of choices, like the tasks we support, use an **enum**. It lets Rust check that we handle every choice. Suppose both towns and villagers need a “save” action. A **trait** can require that action while letting each type supply its own code. A table of functions also works when the game already picks actions by number.
+
+## Will an old saved game still load?
+
+Read each value in the same order and with the same number of bytes the file uses. A byte is eight bits, each a 0 or a 1. For example, [`bool32_t`](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/include/re_common.h#L8-L13) uses 32 bits for a yes or no value. Check how C++ reads it. Some numbers pack several settings into individual bits. Others have a special meaning like “no town.”
+
+Check those numbers before turning them into [Rust enum choices](https://doc.rust-lang.org/reference/type-layout.html#reprc-field-less-enums). When a file might contain bad data, return a `Result`. That gives the rest of the game either the data it asked for or an error it can handle.
+
+The [saved game uses numbers to link records](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/GameOSFile.cpp#L1434-L1540). Match each number to the ID the running game uses. [Record a new object before reading the objects inside it](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/GameOSFile.cpp#L1394-L1432), then finish connecting them once they exist. If two villagers shared a town, make sure they still share one town after loading. When saving, write the numbers the old format expects. Memory addresses, Rust’s internal IDs and raw copies of Rust records don’t belong in the file.
+
+## How do we keep our Rust code safe?
+
+Rust checks how we use memory. For example, it can reject code that tries to keep a borrowed town record after its owner has removed it. We can make the build fail if someone uses [unsafe Rust](https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html) in our game, tests or tools.
+
+The first line in the turn example, `#![forbid(unsafe_code)]`, sets this rule for one **crate**, a unit of Rust code built together. Cargo groups one or more crates into a **package**. Each package has a settings file called `Cargo.toml`.
+
+Put the rule in the workspace’s main `Cargo.toml`. Cargo calls rules like this **lints**, checks that can warn us or stop the build. Here, `forbid` stops the build.
 
 ```toml
 [workspace.lints.rust]
 unsafe_code = "forbid"
 ```
 
-In **every member package**, inherit the policy.
+[Each package must opt in](https://doc.rust-lang.org/cargo/reference/workspaces.html#the-lints-table). Add this to **every package’s** `Cargo.toml` so it uses the shared rules.
 
 ```toml
 [lints]
 workspace = true
 ```
 
-[Cargo documents this opt-in](https://doc.rust-lang.org/cargo/reference/workspaces.html#the-lints-table). Check in CI that every first-party package inherits the rule and that no build flags cap it. If a change seems to require unsafe Rust, revisit ownership, borrowing or the library interface first.
+Have the automatic checks that run on every change verify that each package uses the rule. Also check that the settings used to build the code can’t weaken it. If a task seems to need `unsafe`, take another look at who owns the data and how much access the task needs.
 
-The policy covers our code. [The standard library](https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html) and external graphics, audio and operating-system libraries can contain unsafe internals. Review dependencies and native components separately. Do not hide custom unsafe code in an adapter or dependency to pass the rule.
+This rule covers the code we write. Rust’s own library and outside code for graphics, sound or Windows may use `unsafe` inside. Review the libraries we rely on and what they call. Keep our own code under the same rule wherever we put it.
 
-## Where tools help
+## Can tools do the translation?
 
-- [C2Rust](https://github.com/immunant/c2rust) targets C99 and emits unsafe Rust. [bindgen](https://rust-lang.github.io/rust-bindgen/cpp.html) generates declarations for supported interfaces. Neither decides who owns a game object.
-- Prefer separate C++ and Rust programs exchanging test data. [CXX](https://github.com/dtolnay/cxx) requires C++11 or later, and [VC6](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/README.md#L20-L28) predates [modern MSVC compatibility guarantees](https://learn.microsoft.com/en-us/cpp/porting/binary-compat-2015-2017?view=msvc-170). A [64-bit program cannot load 32-bit DLLs](https://learn.microsoft.com/en-us/windows/win32/winprog64/process-interoperability). Identify alternatives early for [script tasks and saved state](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/ScriptDLL.cpp#L28-L77), [audio](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/docs/getting_started.md#L126-L130) and video.
-- Consider a live bridge only for a concrete need and only if it meets the safety policy. Keep resource ownership and release [on the same side](https://learn.microsoft.com/en-us/cpp/c-runtime-library/potential-errors-passing-crt-objects-across-dll-boundaries?view=msvc-170). Keep the simulation usable without a window.
-- The [fish shell migration](https://fishshell.com/blog/rustport/) documents the cost of temporary bindings. Jagged Alliance 2 Stracciatella separates its [Rust file system](https://github.com/ja2-stracciatella/ja2-stracciatella/blob/master/rust/stracciatella/src/vfs/mod.rs) from the [native interface](https://github.com/ja2-stracciatella/ja2-stracciatella/blob/master/rust/stracciatella_c_api/src/c/vfs.rs).
+[C2Rust](https://github.com/immunant/c2rust) translates a version of C called C99 and produces Rust that uses `unsafe`. [bindgen](https://rust-lang.github.io/rust-bindgen/cpp.html) can describe some C and C++ functions so Rust knows how to call them. We still have to decide who owns a town and when a villager can change it.
 
-## Before retiring a C++ implementation from the port
+For tests, start with separate programs that read the same files. Only connect C++ and Rust inside one running game if we need that to play during the move and can keep our safety rule.
 
-Run `cargo test --workspace` and `cargo test --workspace --release`, run Clippy, and [fuzz readers](https://rust-fuzz.github.io/book/cargo-fuzz/tutorial.html) with malformed input. Check the real caller path, deterministic replays and save compatibility. Measure time per simulation turn, frame times and peak memory on the same scenario and machine. Keep performance tuning separate from behavior changes. Retain the original C++ reference for future comparisons.
+- [CXX](https://github.com/dtolnay/cxx), a tool for calling between the languages, needs the 2011 version of C++ or newer. The game uses [Visual C++ 6](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/README.md#L20-L28), an older tool for turning C++ into a working program. It falls outside [Microsoft’s promise about which versions can work together](https://learn.microsoft.com/en-us/cpp/porting/binary-compat-2015-2017?view=msvc-170).
+- A **DLL** is a library Windows loads while a program runs. A [64-bit program can’t load a 32-bit DLL](https://learn.microsoft.com/en-us/windows/win32/winprog64/process-interoperability). Those numbers describe how the programs handle memory addresses. Check early how we’ll handle [scripts and saved tasks](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/ScriptDLL.cpp#L28-L77), [sound](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/docs/getting_started.md#L126-L130) and video if we move to 64 bits.
+- If one side sets aside memory, let [that same side release it](https://learn.microsoft.com/en-us/cpp/c-runtime-library/potential-errors-passing-crt-objects-across-dll-boundaries?view=msvc-170). Keep the rules that run the world working without a window so we can test them on their own.
+
+The [fish project](https://fishshell.com/blog/rustport/) explains how much work it took to connect two languages during a move to Rust. For a game example, compare the [Rust file reader](https://github.com/ja2-stracciatella/ja2-stracciatella/blob/master/rust/stracciatella/src/vfs/mod.rs) in Jagged Alliance 2 Stracciatella with the [separate code that connects it to the game](https://github.com/ja2-stracciatella/ja2-stracciatella/blob/master/rust/stracciatella_c_api/src/c/vfs.rs).
+
+## When can we switch a part of the game to Rust?
+
+1. Run `cargo test --workspace` for all the packages. Run `cargo test --workspace --release` to repeat the tests with the speed settings used for players.
+2. Run Clippy, a tool that checks Rust code for common mistakes. [Fuzz the file readers](https://rust-fuzz.github.io/book/cargo-fuzz/tutorial.html) by feeding them many odd or damaged files. Check that they report errors safely.
+3. Check that the game uses the new code. Repeat the same player actions from the same save. Compare each turn with C++, then save, reload and keep playing.
+4. On the same computer, run the same scene in both versions. Measure time per turn, time to draw each frame of the scene and the most memory used at once. Work on speed separately so it’s easier to spot changes in how the game plays.
+
+Keep the original C++ game available. We’ll need it again when a later test turns up a difference.

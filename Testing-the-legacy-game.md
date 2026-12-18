@@ -1,27 +1,26 @@
-[Home](https://github.com/boltz/bw1-decomp/wiki/Home) · [Code and data projections](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections) · [Porting to safe Rust](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust)
+[Home](https://github.com/boltz/bw1-decomp/wiki/Home) · [How to map the code](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections) · [How to write safe Rust](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust)
 
-**TL;DR — Write tests against the completed C++ game before modernizing or translating it.** Inventory every function. Give every important behavior a test at the level where a mistake would be visible. Reuse the same inputs and expected results in C++ and Rust.
+**TL;DR — Test the finished C++ game before changing it. List every function, give each important rule a test and use the same tests in Rust.**
 
-## Which functions need their own unit tests?
+The *legacy game* is the C++ version we want to keep working while we move to Rust. We can run it to answer questions like “What keeps ticking when the player hits pause?”
 
-Start with small functions that make decisions, change state, convert data or handle boundary conditions. A pass-through getter can be covered by its caller. Record the test that covers it. If a function depends on several live systems, an integration test may be more informative than a unit test full of substitutes.
+## Does every function need its own test?
 
-The inventory should identify the function, game version, callers, state touched, tests, uncovered branches and known limitations. Use the [projections](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections) to build the first list. Give each function an explicit disposition such as directly tested, exercised by a named scenario, version-specific, or still untested.
+A **function** is a named piece of code that does a job. A **unit test** checks one small job on its own. Start with functions that make a choice, change a value or turn one kind of data into another.
 
-| Level | BW1 example | Check |
-| --- | --- | --- |
-| Unit | Draw a random number with a maximum of zero | The return is zero and the game seed stays unchanged. |
-| Integration | A villager delivers food | Check the target, the villager’s load, the store’s balance and the order of events. |
-| Simulation | Replay a village from the same starting state | Compare decisions, object creation and deletion, random draws and state at each turn. |
-| Regression | Reload a save during a quest | The same task resumes, object references still agree and the next actions match. |
+Some functions just pass along an answer, such as the amount of food in a store. The test that checks a delivery may already cover that job. Write down which test covers it. If you’d have to build a pretend town, store and villager just to test one function, try them together in the game.
 
-Turn every reproducible discrepancy into a small permanent test, whichever level exposed it.
+Use the [maps of the code and data](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections) to make a list. For each function, record which versions use it, which other functions ask it to do work, what it reads and what it changes. Name the test that runs it. Mark any version or path through the code that no test has tried yet. For example, testing a full store leaves the empty store case open.
 
-## First worked example — a paused turn
+## Start with the pause button
 
-The opening of [`GGame::StartTurn`](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Game.cpp#L2054-L2075) advances `RealGameTurn` every time. It advances `GameTurn` only while unpaused. Both fields are [32-bit unsigned counters](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Data.h#L15-L23).
+At the start of a turn, [`GGame::StartTurn`](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Game.cpp#L2054-L2075) updates two counters. The game adds one to `RealGameTurn` every time it runs this code. It adds one to `GameTurn` only when the game isn’t paused.
 
-Here is a proposed language-independent fixture for that part of the function. These values illustrate the source rule. They have not been captured from a completed build.
+Suppose the counters start at 8 and 5. On a paused turn, we expect **9 and 5**. On the first turn after we resume, we expect **10 and 6**. Check both steps because a correct final count can hide a mistake on the first turn.
+
+We can put the starting numbers, steps and expected answers in a small file called a **test fixture**. Both programs can read this file. It uses **JSON**, a text format that pairs names with values. Here, `schema` tells us which version of the file format to read. The `profile` names the game version, with `BW1W120` standing for Black & White 1 on Windows, version 1.20.
+
+These numbers illustrate the rule in the source code. We still need to check them in the finished C++ game.
 
 ```json
 {
@@ -36,46 +35,53 @@ Here is a proposed language-independent fixture for that part of the function. T
 }
 ```
 
-1. Run the original C++ routine with a valid surrounding game state. Observe both counters after each call. If the whole game is needed, record this as an integration test.
-2. Run the same fixture through the [Rust counter update](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust). Compare after **each** step, so a later correction cannot hide a temporary divergence.
-3. Add tests for repeated pauses, normal turns and wraparound at `4,294,967,295`. In a disposable test copy, deliberately advance both counters while paused. The suite must catch it on the first step.
-4. Keep a separate test for the remaining effects of `StartTurn`. Checking two fields establishes only that part of its behavior.
+1. **Check C++ first.** Set up the game so it can safely start a turn. Run one turn with pause on (`true`) and one with pause off (`false`). Record both counters each time. If you need several parts of the game running together, this is an **integration test**.
+2. **Check Rust.** Give the [Rust counter example](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust) the same starting numbers and steps. Compare each pair with the answers we checked in C++.
+3. **Try the limits.** Run several paused turns in a row, then several normal turns. The game stores each count using [32 bits](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Data.h#L15-L23), each a 0 or a 1. These counters are *unsigned*, so every bit goes toward a whole number from 0 to 4,294,967,295. Check that adding one at the top takes the count back to zero.
+4. **Make sure the test can fail.** In a throwaway copy, make both counters tick during a pause. The test should flag **9 and 6** on the first step, when it expects **9 and 5**.
 
-Another useful case is [`GData::Rand`](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Data.cpp#L45-L66). At a zero bound the function can still log the request. Check the returned zero, unchanged seed and next nonzero draw. With logging enabled, check the event separately. Keep [local randomness](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Rand.cpp#L20-L37) independent from the game stream.
+This checks two counters. Write separate tests for the other work that `StartTurn` does.
 
-## How to keep the tests useful through two languages
+## What if the answer looks right but the game changes?
 
-- **Freeze the reference.** Record the exact completed C++ revision, build settings, game profile and data-set identifier. Verify that the reference actually runs the intended source. Preserve an unmodified copy.
-- **Use two runners.** A C++ program reads fixtures and emits observations. A Rust test runner reads the same fixtures. Exchange values, stable IDs and ordered events through files. This avoids a direct cross-language memory interface.
-- **Keep expected answers independent.** Review the C++ observations and record them with their provenance. A Rust change must not silently regenerate its own expected results. Require a reason and review for changes to the reference.
-- **Cover difficult inputs.** Use empty and full collections, thresholds and neighboring values, repeated calls, deleted IDs, duplicate asset names and version differences. Log the seed for generated cases and shrink any failure to a small reproducible example.
-- **Separate compatibility from fixes.** Characterize legacy quirks first. Decide explicitly which to preserve and which to correct. For malformed files, define safe rejection and test it in isolation. There is no requirement to reproduce crashes, memory corruption or invalid reads.
+Ask [`GData::Rand`](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Data.cpp#L45-L66) for a random number with a maximum of zero. It should give back zero. Also check its **seed**, the number the game uses to work out its next random number. The seed should stay the same.
 
-## Which systems come first?
+Try the same starting seed twice. In one run, ask for a maximum of zero and then a maximum of ten. In the other, go straight to ten. The two answers for ten should match. If the game records events in a log, look for the extra request in the first run. Check that [the separate seed for local use](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Rand.cpp#L20-L37) stays untouched.
 
-| Priority | Systems | Key evidence |
+## How do we keep the comparison fair?
+
+- **Save a working copy.** Record the exact C++ code, the settings used to build it, the game version and the set of game files. Check that the program really runs the code we want to test. Keep this copy unchanged as our reference.
+- **Run two small programs.** Have one run the C++ tests and the other run the Rust tests. Use files to pass the same inputs to both. Record results, events in order and a lasting name or number for each object, such as a villager. That way the programs can run separately.
+- **Protect the answers.** Review the C++ results and record where they came from. Keep the Rust tests from replacing their own expected answers. Review and explain any change to the reference.
+- **Try awkward cases.** Check empty and full lists, values just below and above a limit, repeated calls, deleted villagers and files with the same name. If a tool makes up test cases, save its starting seed. Cut a failing case down to the fewest steps that still show the problem.
+- **Decide how to handle old bugs.** Record surprising behavior before deciding whether to keep it. Test damaged files separately. Rust should reject bad data safely, even if the C++ game crashes or reads memory it shouldn’t.
+
+## Which parts of the game should we test first?
+
+| When | What to try | What to check |
 | --- | --- | --- |
-| First | Random numbers, math, physics, loading and saving | Seed progression, threshold decisions, coordinate changes, object identity and round trips |
-| First | Villager AI, town needs and economics, creature intelligence and learning | Chosen action, target, reward or punishment, belief changes and next decision |
-| Next | Spells, scripts, quests and miracles | Event order, task state, costs, effects and saved progress |
-| Alongside gameplay | Rendering, input, audio and UI | Picking and hit areas, camera views, cue order and timing. Promote anything that changes gameplay into the simulation checks. |
+| First | Random numbers, movement, physics and saved games | Does each turn use the same random numbers? Do objects move the same way and keep their links after loading? |
+| First | Villager choices, town supplies and creature learning | Who gets the food? Does a reward or punishment change the creature’s beliefs and next choice the same way? |
+| Next | Quests, spells, miracles and the scripts that tell the game when to run events | Do the order, costs and effects match? Does the same task resume after we save and reload? |
+| Along the way | The camera, sound, controls and menus | Does a click select the right object? Do sounds play on time? If a change affects play, test it during a full turn too. |
 
-## Replays and the first difference
+## How do we find the first turn that went wrong?
 
-Start with a short deterministic scenario. Record the starting save or constructed state, both random seeds, pause and timing inputs, ordered player actions, version and relevant settings. Run the C++ reference twice first. Resolve unexplained differences before treating a trace as the expected result.
+A **replay** repeats a set of player actions. Start with a short one. Save the starting village, both random seeds, the game version and settings. Record each action in order, including pauses and their timing.
 
-Compare the same scenario in Rust. Report the earliest differing turn, phase, object, field and preceding event. Extend stable cases into longer runs, such as 10,000 turns. A single extra random draw matters even if the village population still agrees.
+Run it twice in C++. If the results differ, find out why before using either run as the expected answer. Then try the same replay in Rust. Find the first turn that differs. Record which part of the turn it was, which object changed, which value was wrong and what happened just before it.
 
-[The game’s network checksum](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Network.cpp#L77-L112) includes allocation and deletion counts. Keep that diagnostic separate from a comparison of gameplay state. Original multiplayer interoperability requires its own protocol and synchronization tests.
+Once short runs agree, try 10,000 turns. Compare the **simulation**, the part of the game that updates the world each turn. Check choices, requests for random numbers and when objects appear or disappear. One extra random number can change the next decision even if both villages still have the same population.
 
-Compare exact values for discrete state and decisions. Record float bits and operation order when a difference changes a branch. The [existing differential-testing notes](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/docs/differential_testing.md#L95-L106) give examples involving a threshold of exactly 4.0 and rounding. Document any allowed visual tolerance separately.
+- **Check decisions exactly.** A rounded number near a cutoff can change what a villager does. The [project’s test notes](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/docs/differential_testing.md#L95-L106) show why a value of exactly 4.0 matters. If rounding changes a choice, record the exact bits that store the number and the order of the calculations. Keep a separate list of any small differences we allow in the graphics.
+- **Check multiplayer separately.** The [network checksum](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Network.cpp#L77-L112) is a number computers can compare to spot a disagreement. It includes counts of how often the game sets aside and frees memory. If the checksums differ, check those counts and compare what happened in the world. To play with the original game, also test whether the two versions understand each other’s messages and stay on the same turn.
 
-## Before accepting a converted module
+## When is a piece ready to use?
 
-- [ ] Tests pass on the frozen C++ reference and the Rust implementation for every claimed profile.
-- [ ] The tests reject a plausible wrong result. Missing cases and skipped profiles remain visible.
-- [ ] Real callers pass an integration test. Stateful behavior survives a save, reload and continuation where applicable.
-- [ ] New discrepancies have a regression case and a recorded resolution.
-- [ ] The [Rust safety and performance checks](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust) pass.
+- [ ] C++ and Rust pass the same tests for every game version we claim to support. The list shows any skipped cases.
+- [ ] The tests catch a likely mistake, such as both counters ticking during a pause.
+- [ ] The game uses the new code in a real task. If we save a delivery halfway through and reload, the villager finishes it and the store gets the food exactly once.
+- [ ] We’ve recorded how we handled each problem we could repeat. We’ve kept a **regression test** for each fix so we’ll know if the bug comes back.
+- [ ] The [Rust safety and speed checks](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust) pass.
 
-Use synthetic fixtures in the public repository. Keep player data, original game files and private traces local.
+Use made-up data for public tests. Keep original game files, players’ saves and private records of play on your own machine.
