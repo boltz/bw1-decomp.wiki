@@ -69,7 +69,7 @@ db.execute("create virtual table findings_fts using fts5(finding,headers,topic,e
 db.executemany("insert into findings_fts(rowid,finding,headers,topic,evidence,limit_text) values(?,?,?,?,?,?)",[(r["id"],r["finding"],r["headers"],r["topic"],r["evidence"],r["limits"]) for r in rows])
 db.commit()
 with open("Header-findings.md","w",encoding="utf-8") as f:
-    f.write("Base: %s. One row per finding. Source of truth is [findings.csv](findings.csv); `findings.jsonl` and `findings.db` (SQLite, with a full-text table) are built from the same rows by `build.py`. See [Home](Home) for the columns.\n\n| Id | Date | Topic | Headers | Finding | Status | Versions | Limit |\n|---|---|---|---|---|---|---|---|\n"%C)
+    f.write("Base: %s. One row per finding. Source of truth is [findings.csv](findings.csv); `findings.jsonl` and `findings.db` (SQLite, with a full-text table) are built from the same rows by `build.py`. See [Shared header findings](Shared-header-findings) for the columns.\n\n| Id | Date | Topic | Headers | Finding | Status | Versions | Limit |\n|---|---|---|---|---|---|---|---|\n"%C)
     for r in rows: f.write("| %s | %s | %s | %s | %s | %s | %s | %s |\n"%tuple(str(r[k]).replace("|","\\|") for k in("id","date","topic","headers","finding","status","versions","limits")))
 import collections
 print(len(rows),collections.Counter(r["status"] for r in rows))

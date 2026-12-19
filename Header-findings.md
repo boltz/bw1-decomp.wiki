@@ -1,4 +1,4 @@
-Base: upstream openblack/bw1-decomp c0bfdfc36. One row per finding. Source of truth is [findings.csv](findings.csv); `findings.jsonl` and `findings.db` (SQLite, with a full-text table) are built from the same rows by `build.py`. See [Home](Home) for the columns.
+Base: upstream openblack/bw1-decomp c0bfdfc36. One row per finding. Source of truth is [findings.csv](findings.csv); `findings.jsonl` and `findings.db` (SQLite, with a full-text table) are built from the same rows by `build.py`. See [Shared header findings](Shared-header-findings) for the columns.
 
 | Id | Date | Topic | Headers | Finding | Status | Versions | Limit |
 |---|---|---|---|---|---|---|---|
