@@ -37,3 +37,7 @@ Begin with Windows 1.20. Keep separate results for Windows 1.00, 1.10, 1.30 and 
 Use made-up examples for public tests. Keep original game files and players’ private saves off the wiki.
 
 The examples link to [a saved copy of the C++ source](https://github.com/openblack/bw1-decomp/tree/96deffbb0ee6120933d713ff6da16a00067ad802). Check the examples against the finished code before starting the port.
+
+## Decompilation research
+
+The [Stubborn Functions Study](https://github.com/boltz/bw1-decomp/wiki/Stubborn-Functions-Study) reviews 468 near-matching Windows 1.20 functions and records which differences affected behavior, linkage or exact matching.
