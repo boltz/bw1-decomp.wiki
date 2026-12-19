@@ -1,43 +1,37 @@
-# Black & White 1 after decompilation
+# Shared-header findings
 
-**TL;DR — Keep a working copy of the finished C++ game. Test how it plays. Then move one part at a time to Rust and run the same tests.**
+A working record of the study of the hard shared headers in `openblack/bw1-decomp`, measured at
+upstream commit `c0bfdfc36`. One row per finding, including the tests that failed.
 
-Imagine a villager carrying food to the store. You save the game halfway there. When you load it in the Rust version, will the same villager finish the trip? Will the store get the right amount of food, exactly once?
+**[Read the table](Header-findings)**
 
-Questions like these tell us what to test before we change any code.
+These are notes from a fork, not project documentation. Nothing here has been reviewed upstream.
 
-## What are we planning?
+| File | What it is |
+|---|---|
+| [findings.csv](findings.csv) | The table. One row per finding. |
+| [findings.jsonl](findings.jsonl) | The same rows, one JSON object per line. |
+| [Header-findings](Header-findings) | The same rows as a page. |
+| [build.py](build.py) | Holds the rows and writes the files above plus `findings.db`. |
 
-**Decompilation** means working backward from a released game to recover source code, the instructions a programmer can read and edit. The goal here is to turn those instructions back into a program that matches the original file exactly.
+## Columns
 
-After that, we can start a **port**, a version of the game written in another programming language. We’d move from C++ to Rust while keeping the way the game plays. Whenever we’re unsure how something should work, we can run the finished C++ game to check.
+`id`, `date`, `topic`, `headers`, `finding`, `status`, `versions`, `evidence`, `checked_by`, `limits`,
+`next_step`, `base_commit`, `ledger_ref`.
 
-This is a proposal for the [boltz fork](https://github.com/boltz/bw1-decomp), a separate copy of the project on GitHub. We’d forbid `unsafe` in all our Rust code, including tools and tests. That way, we keep Rust’s checks against memory errors, such as using a villager’s record after the game has freed that memory.
+`status` says how far a finding got: `confirmed`, `rejected` (with the test that rejected it in
+`evidence`), `withdrawn`, `open`, or a short phrase where none of those fits. `limits` says what the
+finding does not show. Evidence paths starting `results/`, `pch-research/`, `peer/` or `study/` are
+local working folders and are not published; they are kept so a result can be traced.
+`ledger_ref` names an entry in a local research ledger covering the same work.
 
-## How to use these guides
+## Search it locally
 
-1. **[Map the code and data](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections).** Follow a single action through the game. A map like this is called a projection. It shows a reader or an AI assistant which code makes a decision and what changes as a result.
-2. **[Test the C++ game](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game).** Start with a unit test, a check of one small piece of code. Then test how the pieces work together. Use the same starting conditions and expected results in both languages.
-3. **[Move the game to safe Rust](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust).** Decide which part of the game looks after each town and villager. Learn when to clean up C++ first and how to make Rust reject unsafe code.
+```sh
+git clone https://github.com/boltz/bw1-decomp.wiki.git && cd bw1-decomp.wiki
+python build.py                      # writes findings.db (SQLite, with a full-text table)
+sqlite3 findings.db "select id,status,finding from findings where headers like '%BlackPCH.h%'"
+sqlite3 findings.db "select id,status,substr(finding,1,90) from findings where id in (select rowid from findings_fts where findings_fts match 'CreateFakeCreature')"
+```
 
-## What should we try first?
-
-- **Save the starting point.** Keep the exact C++ code, the steps for turning it into a working game and a list of game versions. Make sure we can still run it without Rust.
-- **Test the pause button.** Check which turn counter keeps ticking during a pause. Try a deliberately wrong answer in a test copy to make sure the test catches it.
-- **Read a game file.** A pack holds several files or pieces of game data together. Build a tool that reads a pack without changing it. Use a pack we make ourselves to check the order and contents of its files. See which file the game finds when two share a name.
-- **Follow the food delivery.** Check the villager’s choice, the route, the amount delivered and what happens after saving and loading.
-- **Try one village.** Add a quest, a miracle and a chance to reward or scold a creature. Play the same sequence several times before moving on to the full campaign.
-
-Before calling a piece of the port complete, check that the game actually uses it. It should pass the same tests as C++ and meet our safety and speed goals.
-
-## Which versions should we compare?
-
-Begin with Windows 1.20. Keep separate results for Windows 1.00, 1.10, 1.30 and Creature Isle. If they play differently, the Rust version should follow the rules of the version being tested. Check multiplayer separately, since several computers must agree on what happens each turn.
-
-Use made-up examples for public tests. Keep original game files and players’ private saves off the wiki.
-
-The examples link to [a saved copy of the C++ source](https://github.com/openblack/bw1-decomp/tree/96deffbb0ee6120933d713ff6da16a00067ad802). Check the examples against the finished code before starting the port.
-
-## Decompilation research
-
-The [Stubborn Functions Study](https://github.com/boltz/bw1-decomp/wiki/Stubborn-Functions-Study) reviews 468 near-matching Windows 1.20 functions and records which differences affected behavior, linkage or exact matching.
+Or without the script: `sqlite3 findings.db ".mode csv" ".import findings.csv findings"`.
