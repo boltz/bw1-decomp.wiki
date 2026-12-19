@@ -43,3 +43,11 @@ The examples link to [a saved copy of the C++ source](https://github.com/openbla
 The [Stubborn Functions Study](https://github.com/boltz/bw1-decomp/wiki/Stubborn-Functions-Study) reviews 468 near-matching Windows 1.20 functions and records which differences affected behavior, linkage or exact matching.
 
 The [shared header findings](https://github.com/boltz/bw1-decomp/wiki/Shared-header-findings) table records, one row per finding, what was tested on the hard shared headers and the precompiled header, including the tests that failed.
+
+## Notice
+
+This is an unofficial fan research project. It is not affiliated with, endorsed by, or sponsored by Lionhead Studios, Microsoft, Electronic Arts or Feral Interactive. *Black & White* and related names are trademarks of their respective owners.
+
+These pages contain original analysis and notes only. No game executables, assets or other original files are distributed here, and a legally obtained copy of the game is required to use anything described.
+
+The notes are provided as is, with no warranty. Rights holders who have a concern can [open an issue](https://github.com/boltz/bw1-decomp/issues) on this repository and it will be addressed promptly.
