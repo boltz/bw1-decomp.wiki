@@ -76,6 +76,8 @@ Once short runs agree, try 10,000 turns. Compare the **simulation**, the part of
 - **Check decisions exactly.** A rounded number near a cutoff can change what a villager does. The [project’s test notes](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/docs/differential_testing.md#L95-L106) show why a value of exactly 4.0 matters. If rounding changes a choice, record the exact bits that store the number and the order of the calculations. Keep a separate list of any small differences we allow in the graphics.
 - **Check multiplayer separately.** The [network checksum](https://github.com/openblack/bw1-decomp/blob/96deffbb0ee6120933d713ff6da16a00067ad802/src/Black/Network.cpp#L77-L112) is a number computers can compare to spot a disagreement. It includes counts of how often the game sets aside and frees memory. If the checksums differ, check those counts and compare what happened in the world. To play with the original game, also test whether the two versions understand each other’s messages and stay on the same turn.
 
+To run replays like this with no screen and no player, see [automated playthrough testing](https://github.com/boltz/bw1-decomp/wiki/Automated-playthrough-testing).
+
 ## When is a piece ready to use?
 
 - [ ] C++ and Rust pass the same tests for every game version we claim to support. The list shows any skipped cases.

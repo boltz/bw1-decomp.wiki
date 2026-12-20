@@ -19,6 +19,7 @@ This is a proposal for the [boltz fork](https://github.com/boltz/bw1-decomp), a 
 1. **[Map the code and data](https://github.com/boltz/bw1-decomp/wiki/Code-and-data-projections).** Follow a single action through the game. A map like this is called a projection. It shows a reader or an AI assistant which code makes a decision and what changes as a result.
 2. **[Test the C++ game](https://github.com/boltz/bw1-decomp/wiki/Testing-the-legacy-game).** Start with a unit test, a check of one small piece of code. Then test how the pieces work together. Use the same starting conditions and expected results in both languages.
 3. **[Move the game to safe Rust](https://github.com/boltz/bw1-decomp/wiki/Porting-to-safe-Rust).** Decide which part of the game looks after each town and villager. Learn when to clean up C++ first and how to make Rust reject unsafe code.
+4. **[Let the machine play it](https://github.com/boltz/bw1-decomp/wiki/Automated-playthrough-testing).** Run the original game and the rebuilt game side by side with no screen and no player. Feed both the same recorded inputs and compare the world after every turn.
 
 ## What should we try first?
 
